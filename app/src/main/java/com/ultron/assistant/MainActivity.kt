@@ -125,7 +125,7 @@ private fun StudentUltronScreen(
     var token by remember(config) { mutableStateOf(config?.appToken.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmClearMemory by remember { mutableStateOf(false) }
-    var lastSpokenCount by remember { mutableIntStateOf(1) }
+    var lastSpokenCount by remember { mutableIntStateOf(messages.size) }
 
     LaunchedEffect(messages.size) {
         if (messages.size > lastSpokenCount) {
