@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ultron-ai-gateway
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ULTRON_APP_TOKEN
+        generateValue: true
