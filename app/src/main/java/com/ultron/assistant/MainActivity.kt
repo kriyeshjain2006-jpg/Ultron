@@ -63,7 +63,10 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Dark, surface = Color(0xFF101B2B))) {
                 StudentUltronScreen(
                     onListen = { callback ->
-                        speechCallback = callback
+                        speechCallback = { spoken ->
+                            if (spoken.contains("ULTRON STOP", ignoreCase = true)) callback("ULTRON STOP")
+                            else callback(spoken)
+                        }
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             launchSpeechRecognition()
                         } else {
@@ -141,7 +144,7 @@ private fun StudentUltronScreen(
                 Text("ULTRON", color = Cyan, fontSize = 27.sp)
                 Text("PERSONAL AI • VOICE ENABLED", color = Color.LightGray, fontSize = 10.sp)
             }
-            IconButton(onClick = onStopSpeaking) { Icon(Icons.Default.Stop, "Stop speaking", tint = Color(0xFFFF9090)) }
+            IconButton(onClick = { vm.stop(); onStopSpeaking() }) { Icon(Icons.Default.Stop, "Stop ULTRON", tint = Color(0xFFFF9090)) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Settings, "Settings", tint = Cyan) }
         }
         Spacer(Modifier.height(12.dp))
@@ -167,10 +170,20 @@ private fun StudentUltronScreen(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Ask ULTRON…") }, maxLines = 3)
-            IconButton(onClick = { onListen { input = it } }) { Icon(Icons.Default.Mic, "Voice input", tint = Cyan) }
             IconButton(onClick = {
-                if (input.trim().equals("ULTRON STOP", ignoreCase = true)) onStopSpeaking()
-                else vm.send(input)
+                onListen {
+                    if (it.contains("ULTRON STOP", ignoreCase = true)) {
+                        vm.stop()
+                        onStopSpeaking()
+                        input = ""
+                    } else input = it
+                }
+            }) { Icon(Icons.Default.Mic, "Voice input", tint = Cyan) }
+            IconButton(onClick = {
+                if (input.contains("ULTRON STOP", ignoreCase = true)) {
+                    vm.stop()
+                    onStopSpeaking()
+                } else vm.send(input)
                 input = ""
             }) { Icon(Icons.Default.Send, "Send", tint = Cyan) }
         }
