@@ -48,8 +48,7 @@ class MainActivity : ComponentActivity() {
     private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (spoken != null) {
-            if (spoken.contains("ULTRON STOP", ignoreCase = true)) stopSpeaking()
-            else speechCallback?.invoke(spoken)
+            speechCallback?.invoke(spoken)
         }
     }
 
