@@ -124,6 +124,7 @@ private fun StudentUltronScreen(
     var url by remember(config) { mutableStateOf(config?.baseUrl.orEmpty()) }
     var token by remember(config) { mutableStateOf(config?.appToken.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmClearMemory by remember { mutableStateOf(false) }
     var lastSpokenCount by remember { mutableIntStateOf(1) }
 
     LaunchedEffect(messages.size) {
@@ -175,6 +176,25 @@ private fun StudentUltronScreen(
         }
     }
 
+    if (confirmClearMemory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearMemory = false },
+            title = { Text("Clear chat history?") },
+            text = { Text("This permanently clears the encrypted conversation history stored on this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.clearMemory()
+                    confirmClearMemory = false
+                    settings = false
+                }) { Text("CLEAR", color = Color(0xFFFF9090)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearMemory = false }) { Text("CANCEL", color = Cyan) }
+            },
+            containerColor = Color(0xFF101B2B)
+        )
+    }
+
     if (settings) {
         AlertDialog(
             onDismissRequest = { settings = false },
@@ -190,7 +210,8 @@ private fun StudentUltronScreen(
                     }
                     OutlinedTextField(value = url, onValueChange = { url = it; error = null }, label = { Text("HTTPS backend URL") }, singleLine = true)
                     OutlinedTextField(value = token, onValueChange = { token = it; error = null }, label = { Text("ULTRON app token") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                    Text("Provider API keys must stay on the backend. This device stores only the gateway token encrypted.", color = Color.LightGray, fontSize = 11.sp)
+                    Text("Provider API keys must stay on the backend. This device stores the gateway token and chat history encrypted.", color = Color.LightGray, fontSize = 11.sp)
+                    TextButton(onClick = { confirmClearMemory = true }) { Text("CLEAR ENCRYPTED CHAT HISTORY", color = Color(0xFFFF9090)) }
                     error?.let { Text(it, color = Color(0xFFFF9090), fontSize = 11.sp) }
                     Text(if (config == null) "Gateway not configured" else "Gateway configured", color = if (config == null) Color(0xFFFFC078) else Color(0xFF70D6B8))
                 }
