@@ -1,8 +1,13 @@
 package com.ultron.assistant
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,11 +15,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Locale
 
@@ -31,32 +37,84 @@ private val Dark = Color(0xFF050912)
 
 class MainActivity : ComponentActivity() {
     private var speechCallback: ((String) -> Unit)? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private val speechPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchSpeechRecognition()
+        else Toast.makeText(this, "Microphone permission is required for voice input.", Toast.LENGTH_SHORT).show()
+    }
+
     private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { speechCallback?.invoke(it) }
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (spoken != null) {
+            if (spoken.contains("ULTRON STOP", ignoreCase = true)) stopSpeaking()
+            else speechCallback?.invoke(spoken)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale.getDefault()
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Dark, surface = Color(0xFF101B2B))) {
                 StudentUltronScreen(
                     onListen = { callback ->
                         speechCallback = callback
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ULTRON")
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            launchSpeechRecognition()
+                        } else {
+                            speechPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
-                        runCatching { speechLauncher.launch(intent) }
-                    }
+                    },
+                    onSpeak = { speak(it) },
+                    onStopSpeaking = { stopSpeaking() }
                 )
             }
         }
     }
+
+    private fun launchSpeechRecognition() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ULTRON")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Speech recognition is unavailable on this device.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun speak(text: String) {
+        if (!ttsReady) return
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ultron-response")
+    }
+
+    private fun stopSpeaking() {
+        tts?.stop()
+    }
+
+    override fun onDestroy() {
+        stopSpeaking()
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
+    }
 }
 
 @Composable
-private fun StudentUltronScreen(onListen: ((String) -> Unit) -> Unit, vm: AssistantViewModel = viewModel()) {
+private fun StudentUltronScreen(
+    onListen: ((String) -> Unit) -> Unit,
+    onSpeak: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+    vm: AssistantViewModel = viewModel()
+) {
     val messages by vm.messages.collectAsState()
     val busy by vm.busy.collectAsState()
     val provider by vm.provider.collectAsState()
@@ -66,21 +124,32 @@ private fun StudentUltronScreen(onListen: ((String) -> Unit) -> Unit, vm: Assist
     var url by remember(config) { mutableStateOf(config?.baseUrl.orEmpty()) }
     var token by remember(config) { mutableStateOf(config?.appToken.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var lastSpokenCount by remember { mutableIntStateOf(1) }
+
+    LaunchedEffect(messages.size) {
+        if (messages.size > lastSpokenCount) {
+            val latest = messages.lastOrNull()
+            if (latest != null && !latest.fromUser && !latest.text.startsWith("AI connection failed:")) onSpeak(latest.text)
+            lastSpokenCount = messages.size
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Dark).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("ULTRON", color = Cyan, fontSize = 27.sp)
-                Text("STUDENT EDITION • MONTHS 1–6", color = Color.LightGray, fontSize = 10.sp)
+                Text("PERSONAL AI • VOICE ENABLED", color = Color.LightGray, fontSize = 10.sp)
             }
+            IconButton(onClick = onStopSpeaking) { Icon(Icons.Default.Stop, "Stop speaking", tint = Color(0xFFFF9090)) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Settings, "Settings", tint = Cyan) }
         }
         Spacer(Modifier.height(12.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0C2031))) {
             Column(Modifier.padding(14.dp)) {
-                Text("STUDENT WORKSPACE", color = Cyan)
-                Text("Explain topics • Analyse papers • Make notes • Plan revision", color = Color.White, fontSize = 12.sp)
+                Text("ULTRON WORKSPACE", color = Cyan)
+                Text("Ask questions • Use voice input • Choose your AI provider", color = Color.White, fontSize = 12.sp)
                 Text("Selected AI: $provider", color = Color.LightGray, fontSize = 11.sp)
+                Text("Voice recognition runs only when you tap the microphone.", color = Color.LightGray, fontSize = 10.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -98,7 +167,11 @@ private fun StudentUltronScreen(onListen: ((String) -> Unit) -> Unit, vm: Assist
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Ask ULTRON…") }, maxLines = 3)
             IconButton(onClick = { onListen { input = it } }) { Icon(Icons.Default.Mic, "Voice input", tint = Cyan) }
-            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Default.Send, "Send", tint = Cyan) }
+            IconButton(onClick = {
+                if (input.trim().equals("ULTRON STOP", ignoreCase = true)) onStopSpeaking()
+                else vm.send(input)
+                input = ""
+            }) { Icon(Icons.Default.Send, "Send", tint = Cyan) }
         }
     }
 
