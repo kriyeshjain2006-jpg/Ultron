@@ -10,9 +10,7 @@ import kotlinx.coroutines.launch
 class AssistantViewModel(application: Application) : AndroidViewModel(application) {
     private val vault = BackendConfigVault(application)
     private val gateway = AiGatewayClient()
-    private val _messages = MutableStateFlow(listOf(ChatMessage(
-        "ULTRON Student Edition ready. Configure the secure AI gateway in Settings to connect your provider.", false
-    )))
+    private val _messages = MutableStateFlow(vault.loadChatHistory() ?: emptyList())
     val messages = _messages.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
@@ -32,13 +30,19 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         vault.clear()
         _config.value = null
     }
+    fun clearMemory() {
+        vault.clearChatHistory()
+        _messages.value = emptyList()
+    }
     fun send(text: String) {
         val prompt = text.trim()
         if (prompt.isEmpty() || _busy.value) return
         _messages.value = _messages.value + ChatMessage(prompt, true)
+        vault.saveChatHistory(_messages.value)
         val config = _config.value
         if (config == null) {
             _messages.value = _messages.value + ChatMessage("Live AI is not configured. Add your HTTPS gateway URL and app token in Settings. Do not enter provider API keys in the app.", false)
+            vault.saveChatHistory(_messages.value)
             return
         }
         viewModelScope.launch {
@@ -52,8 +56,10 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 val reply = gateway.chat(config, _provider.value, model, _messages.value)
                 _messages.value = _messages.value + ChatMessage(reply, false)
+                vault.saveChatHistory(_messages.value)
             } catch (e: Exception) {
                 _messages.value = _messages.value + ChatMessage("AI connection failed: ${e.message ?: "Check the gateway and provider configuration."}", false)
+                vault.saveChatHistory(_messages.value)
             } finally { _busy.value = false }
         }
     }
