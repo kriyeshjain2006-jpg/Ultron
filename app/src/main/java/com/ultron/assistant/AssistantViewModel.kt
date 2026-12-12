@@ -44,10 +44,11 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _busy.value = true
             try {
+                // Keep provider model IDs current with their official API catalogues.
                 val model = when (_provider.value) {
                     "OpenAI" -> "gpt-6.2-astra"
-                    "Gemini" -> "gemini-2.5-flash"
-                    else -> "claude-sonnet-4-5"
+                    "Gemini" -> "gemini-3.8-flash"
+                    else -> "claude-sonnet-5-5"
                 }
                 val reply = gateway.chat(config, _provider.value, model, _messages.value)
                 _messages.value = _messages.value + ChatMessage(reply, false)
