@@ -9,3 +9,5 @@ services:
     envVars:
       - key: ULTRON_APP_TOKEN
         generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
