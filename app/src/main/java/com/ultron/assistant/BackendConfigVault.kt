@@ -3,6 +3,7 @@ package com.ultron.assistant
 import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
+import org.json.JSONArray
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -29,7 +30,28 @@ class BackendConfigVault(context: Context) {
         prefs.edit().putString("encrypted_config", encrypt(json)).apply()
     }
 
-    fun clear() { prefs.edit().clear().apply() }
+    fun clear() { prefs.edit().remove("encrypted_config").apply() }
+
+    fun loadChatHistory(): List<ChatMessage>? = runCatching {
+        val value = prefs.getString("encrypted_chat_history", null) ?: return null
+        val array = JSONArray(decrypt(value))
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                add(ChatMessage(item.getString("text"), item.getBoolean("fromUser")))
+            }
+        }
+    }.getOrNull()
+
+    fun saveChatHistory(messages: List<ChatMessage>) {
+        val array = JSONArray()
+        messages.takeLast(60).forEach { message ->
+            array.put(JSONObject().put("text", message.text).put("fromUser", message.fromUser))
+        }
+        prefs.edit().putString("encrypted_chat_history", encrypt(array.toString())).apply()
+    }
+
+    fun clearChatHistory() { prefs.edit().remove("encrypted_chat_history").apply() }
 
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
